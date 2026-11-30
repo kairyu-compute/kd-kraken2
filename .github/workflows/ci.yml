@@ -1,0 +1,70 @@
+name: kd-kraken2 CI
+
+on:
+  push:
+    branches: [main, "release/*"]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    name: Build and Parity Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04-arm, ubuntu-24.04]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install native build dependencies (Ubuntu)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential zlib1g-dev perl python3
+
+      - name: Install native build dependencies (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          brew install libomp
+
+      - name: Build and install kd-kraken2 (native compiler + OpenMP)
+        run: |
+          uname -a
+          KRAKEN2_BUILD_JOBS=4 ./install_kraken2.sh "$(pwd)/.ci-dist"
+          "$(pwd)/.ci-dist/kd-kraken2" --doctor
+          "$(pwd)/.ci-dist/kd-kraken2" --version
+
+      - name: Build unmodified stock Kraken2 2.17.2 baseline (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          git worktree add --detach /tmp/stock-kraken2 kraken2-2.17.2-baseline
+          (cd /tmp/stock-kraken2 && ./install_kraken2.sh /tmp/stock-kraken2-dist)
+
+      - name: Run differential parity and memory-budget tests
+        run: |
+          if [ -d /tmp/stock-kraken2-dist ]; then
+            python3 tests/ci_kd_kraken2_parity.py \
+              --dist-dir "$(pwd)/.ci-dist" \
+              --stock-dir /tmp/stock-kraken2-dist \
+              --threads 2
+          else
+            python3 tests/ci_kd_kraken2_parity.py \
+              --dist-dir "$(pwd)/.ci-dist" \
+              --threads 2
+          fi
+
+      - name: Verify clean single-threaded fallback build (KRAKEN2_DISABLE_OPENMP=1)
+        run: |
+          make -C src clean
+          KRAKEN2_DISABLE_OPENMP=1 KRAKEN2_BUILD_JOBS=4 ./install_kraken2.sh "$(pwd)/.ci-dist-noomp"
+          "$(pwd)/.ci-dist-noomp/kd-kraken2" --doctor
+          python3 tests/ci_kd_kraken2_parity.py \
+            --dist-dir "$(pwd)/.ci-dist-noomp" \
+            --threads 1

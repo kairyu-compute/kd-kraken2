@@ -6,9 +6,10 @@
 
 set -e
 
-SCRIPT="$(realpath "$0")"
+SCRIPT=$(perl -MCwd=abs_path -le 'print abs_path(shift)' "$0")
 ROOT=$(dirname "$SCRIPT")
 VERSION="$(cat "$ROOT/VERSION")"
+BUILD_JOBS="${KRAKEN2_BUILD_JOBS:-4}"
 
 cd "$ROOT"
 
@@ -28,10 +29,10 @@ fi
 # Perl cmd used to canonicalize dirname - "readlink -f" doesn't work
 # on OS X.
 export KRAKEN2_DIR
+mkdir -p "$1"
 KRAKEN2_DIR=$(perl -MCwd=abs_path -le 'print abs_path(shift)' "$1")
 
-mkdir -p "$KRAKEN2_DIR"
-make -C src install
+make -C src -j"$BUILD_JOBS" install
 for file in scripts/*
 do
   destination_file="$KRAKEN2_DIR/$(basename "$file")"
@@ -46,11 +47,11 @@ do
 done
 
 echo
-echo "Kraken 2 installation complete."
+echo "kd-kraken2 (KelpieTax / Kraken 2) installation complete."
 echo
 echo "To make things easier for you, you may want to copy/symlink the following"
 echo "files into a directory in your PATH:"
-for file in "$KRAKEN2_DIR"/kraken2*
+for file in "$KRAKEN2_DIR"/kd-kraken2 "$KRAKEN2_DIR"/kraken2*
 do
   if [ -x "$file" ]
   then

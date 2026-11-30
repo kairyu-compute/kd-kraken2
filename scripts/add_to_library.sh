@@ -29,9 +29,9 @@ scan_fasta_file.pl "$1" > "$prelim_map"
 
 filename=$(cp_into_tempfile.pl -t "XXXXXXXXXX" -d "$add_dir" -s fna "$1")
 
-if [ -n "$KRAKEN2_MASK_LC" ]; then
+if [ -n "${KRAKEN2_MASK_LC:-}" ]; then
   1>&2 echo -n "Masking low-complexity regions of new file..."
-  mask_low_complexity.sh $filename
+  mask_low_complexity.sh "$filename"
   1>&2 echo " done."
 fi
 

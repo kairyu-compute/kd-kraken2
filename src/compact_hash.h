@@ -229,7 +229,7 @@ static inline void read_fully(int fd, void *buf, size_t n, const char *what) {
 
 // Number of concurrent reader threads for loading the table; tunable via
 // K2_DB_READ_THREADS (default 8). More streams raise I/O queue depth, which is
-// what saturates the device — reading is I/O-bound, not CPU-bound, so this can
+// what saturates the device -- reading is I/O-bound, not CPU-bound, so this can
 // exceed core count.
 static inline int db_read_threads() {
   const char *e = getenv("K2_DB_READ_THREADS");

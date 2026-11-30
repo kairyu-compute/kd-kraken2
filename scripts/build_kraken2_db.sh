@@ -16,7 +16,7 @@ function finalize_file() {
 }
 
 function get_current_time() {
-  date "+%s.%N"
+  perl -MTime::HiRes=time -e 'printf "%.6f\n", time'
 }
 
 function report_time_elapsed() {
@@ -66,14 +66,14 @@ fi
 
 echo "Creating sequence ID to taxonomy ID map (step 1)..."
 if [ -d "library/added" ]; then
-  find library/added/ -name 'prelim_map_*.txt' | xargs cat > library/added/prelim_map.txt
+  find library/added/ -name 'prelim_map_*.txt' -print0 | xargs -0 cat > library/added/prelim_map.txt
 fi
 seqid2taxid_map_file=seqid2taxid.map
 if [ -e "$seqid2taxid_map_file" ]; then
   echo "Sequence ID to taxonomy ID map already present, skipping map creation."
 else
   step_time=$(get_current_time)
-  find library/ -maxdepth 2 -name prelim_map.txt | xargs cat > taxonomy/prelim_map.txt
+  find library/ -maxdepth 2 -name prelim_map.txt -print0 | xargs -0 cat > taxonomy/prelim_map.txt
   if [ ! -s "taxonomy/prelim_map.txt" ]; then
     echo "No preliminary seqid/taxid mapping files found, aborting."
     exit 1

@@ -23,18 +23,18 @@ if ! which $MASKER > /dev/null; then
   exit 1
 fi
 
-if [ -d $target ]; then
-  for file in $(find $target '(' -name '*.fna' -o -name '*.faa' ')'); do
+if [ -d "$target" ]; then
+  find "$target" '(' -name '*.fna' -o -name '*.faa' ')' -print0 | while IFS= read -r -d '' file; do
     if [ ! -e "$file.masked" ]; then
-      $MASKER -in $file -outfmt fasta | sed -e '/^>/!s/[a-z]/x/g' > "$file.tmp"
-      mv "$file.tmp" $file
+      "$MASKER" -in "$file" -outfmt fasta | sed -e '/^>/!s/[a-z]/x/g' > "$file.tmp"
+      mv "$file.tmp" "$file"
       touch "$file.masked"
     fi
   done
-elif [ -f $target ]; then
+elif [ -f "$target" ]; then
   if [ ! -e "$target.masked" ]; then
-    $MASKER -in $target -outfmt fasta | sed -e '/^>/!s/[a-z]/x/g' > "$target.tmp"
-    mv "$target.tmp" $target
+    "$MASKER" -in "$target" -outfmt fasta | sed -e '/^>/!s/[a-z]/x/g' > "$target.tmp"
+    mv "$target.tmp" "$target"
     touch "$target.masked"
   fi
 else

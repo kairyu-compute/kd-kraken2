@@ -1,8 +1,44 @@
 CXX ?= g++
-KRAKEN2_SKIP_FOPENMP ?= -fopenmp
-CXXFLAGS = $(KRAKEN2_SKIP_FOPENMP) -Wall -std=c++11 -O3 -fPIC -g
+CC ?= cc
+UNAME_S := $(shell uname -s)
+CXX_VERSION := $(shell $(CXX) --version 2>&1)
+
+KRAKEN2_DISABLE_OPENMP ?= 0
+KRAKEN2_OPENMP_CFLAGS :=
+KRAKEN2_OPENMP_LDFLAGS :=
+
+ifeq ($(KRAKEN2_DISABLE_OPENMP),1)
+  KRAKEN2_SKIP_FOPENMP :=
+else ifdef KRAKEN2_SKIP_FOPENMP
+  KRAKEN2_OPENMP_CFLAGS := $(KRAKEN2_SKIP_FOPENMP)
+else ifeq ($(UNAME_S),Darwin)
+  ifneq (,$(findstring clang,$(CXX_VERSION)))
+    ifndef LIBOMP_PREFIX
+      ifneq (,$(wildcard /opt/homebrew/opt/libomp/include/omp.h))
+        LIBOMP_PREFIX := /opt/homebrew/opt/libomp
+      else ifneq (,$(wildcard /usr/local/opt/libomp/include/omp.h))
+        LIBOMP_PREFIX := /usr/local/opt/libomp
+      endif
+    endif
+    ifdef LIBOMP_PREFIX
+      KRAKEN2_OPENMP_CFLAGS := -Xpreprocessor -fopenmp -I$(LIBOMP_PREFIX)/include
+      KRAKEN2_OPENMP_LDFLAGS := -L$(LIBOMP_PREFIX)/lib -Wl,-rpath,$(LIBOMP_PREFIX)/lib -lomp
+    else
+      $(warning libomp not found on macOS Apple Clang; building single-threaded OpenMP fallback via omp_hack.cc)
+    endif
+  else
+    KRAKEN2_OPENMP_CFLAGS := -fopenmp
+    KRAKEN2_OPENMP_LDFLAGS := -fopenmp
+  endif
+else
+  KRAKEN2_OPENMP_CFLAGS := -fopenmp
+  KRAKEN2_OPENMP_LDFLAGS := -fopenmp
+endif
+
+CXXFLAGS = $(KRAKEN2_OPENMP_CFLAGS) -Wall -std=c++11 -O3 -fPIC -g
 CXXFLAGS += -DLINEAR_PROBING
 CFLAGS = -Wall -std=c99 -O2 -g
+OMP_LDFLAGS = $(KRAKEN2_OPENMP_LDFLAGS) $(LDFLAGS)
 
 .PHONY: all clean install
 
@@ -40,25 +76,25 @@ blast_to_fasta.o: blast_to_fasta.c
 blast_utils.o: blast_utils.c
 
 build_db: build_db.o mmap_file.o compact_hash.o taxonomy.o seqreader.o mmscanner.o omp_hack.o utilities.o
-	$(CXX) $(CXXFLAGS) -o $@ build_db.o mmap_file.o compact_hash.o taxonomy.o seqreader.o mmscanner.o omp_hack.o utilities.o $(LDFLAGS)
+	$(CXX) $(CXXFLAGS) -o $@ build_db.o mmap_file.o compact_hash.o taxonomy.o seqreader.o mmscanner.o omp_hack.o utilities.o $(OMP_LDFLAGS)
 
 classify: classify.o reports.o hyperloglogplus.o mmap_file.o compact_hash.o taxonomy.o seqreader.o mmscanner.o omp_hack.o aa_translate.o utilities.o
-	$(CXX) $(CXXFLAGS) -o $@ classify.o reports.o hyperloglogplus.o mmap_file.o compact_hash.o taxonomy.o seqreader.o mmscanner.o omp_hack.o aa_translate.o utilities.o $(LDFLAGS)
+	$(CXX) $(CXXFLAGS) -o $@ classify.o reports.o hyperloglogplus.o mmap_file.o compact_hash.o taxonomy.o seqreader.o mmscanner.o omp_hack.o aa_translate.o utilities.o $(OMP_LDFLAGS)
 
 estimate_capacity: estimate_capacity.o seqreader.o mmscanner.o omp_hack.o utilities.o
-	$(CXX) $(CXXFLAGS) -o $@ estimate_capacity.o seqreader.o mmscanner.o omp_hack.o utilities.o $(LDFLAGS)
+	$(CXX) $(CXXFLAGS) -o $@ estimate_capacity.o seqreader.o mmscanner.o omp_hack.o utilities.o $(OMP_LDFLAGS)
 
 dump_table: dump_table.o mmap_file.o compact_hash.o omp_hack.o taxonomy.o reports.o hyperloglogplus.o
-	$(CXX) $(CXXFLAGS) -o $@ dump_table.o mmap_file.o compact_hash.o omp_hack.o taxonomy.o reports.o hyperloglogplus.o $(LDFLAGS)
+	$(CXX) $(CXXFLAGS) -o $@ dump_table.o mmap_file.o compact_hash.o omp_hack.o taxonomy.o reports.o hyperloglogplus.o $(OMP_LDFLAGS)
 
 lookup_accession_numbers: lookup_accession_numbers.o mmap_file.o omp_hack.o utilities.o
-	$(CXX) $(CXXFLAGS) -o $@ lookup_accession_numbers.o mmap_file.o omp_hack.o utilities.o $(LDFLAGS)
+	$(CXX) $(CXXFLAGS) -o $@ lookup_accession_numbers.o mmap_file.o omp_hack.o utilities.o $(OMP_LDFLAGS)
 
 k2mask: k2mask.o seqreader.o
-	$(CXX) $(CXXFLAGS) -o $@ k2mask.o seqreader.o $(LDFLAGS) -lz -pthread
+	$(CXX) $(CXXFLAGS) -o $@ k2mask.o seqreader.o $(OMP_LDFLAGS) -lz -pthread
 
-merge: merge.o taxonomy.o reports.o mmap_file.o utilities.o hyperloglogplus.o
-	$(CXX) $(CXXFLAGS) -o $@ merge.o taxonomy.o reports.o mmap_file.o utilities.o hyperloglogplus.o -lc
+merge: merge.o taxonomy.o reports.o mmap_file.o utilities.o hyperloglogplus.o omp_hack.o
+	$(CXX) $(CXXFLAGS) -o $@ merge.o taxonomy.o reports.o mmap_file.o utilities.o hyperloglogplus.o omp_hack.o $(OMP_LDFLAGS) -lc
 
 blast_to_fasta: blast_to_fasta.o blast_defline.o blast_utils.o
 	$(CC) $(CFLAGS) -o  $@  blast_to_fasta.o blast_utils.o blast_defline.o $(LDFLAGS) -lm -lc
@@ -66,4 +102,4 @@ blast_to_fasta: blast_to_fasta.o blast_defline.o blast_utils.o
 libtax.o: libtax.cc
 
 libtax.so: taxonomy.o mmap_file.o libtax.o
-	$(CXX) $(CXXFLAGS) -shared -o libtax.so taxonomy.o mmap_file.o libtax.o $(LDFLAGS)
+	$(CXX) $(CXXFLAGS) -shared -o libtax.so taxonomy.o mmap_file.o libtax.o $(OMP_LDFLAGS)
